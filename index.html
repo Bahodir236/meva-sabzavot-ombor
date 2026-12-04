@@ -444,6 +444,8 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
     <nav class="nav" id="mainNav">
       <button class="nav-btn" type="button" data-action="goto" data-view="dashboard"><svg><use href="#i-dashboard"/></svg><span>Boshqaruv paneli</span></button>
       <button class="nav-btn" type="button" data-action="goto" data-view="products"><svg><use href="#i-box"/></svg><span>Mahsulotlar</span><span class="nav-badge" id="navLowBadge" style="display:none">0</span></button>
+      <button class="nav-btn" type="button" data-action="goto" data-view="inbound"><svg><use href="#i-in"/></svg><span>Kirim</span></button>
+      <button class="nav-btn" type="button" data-action="goto" data-view="outbound"><svg><use href="#i-out"/></svg><span>Chiqim</span></button>
     </nav>
     <div class="sidebar-foot">
       <div class="demo-card">
@@ -592,6 +594,126 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
       </select>
     </div>
     <div class="table-wrap" id="productsTableWrap"></div>
+  </div>
+</section>
+
+<section class="view" id="view-inbound" data-view="inbound">
+  <div class="page-head">
+    <div><h2>Mahsulot kirimi</h2><p>Yangi partiyani qabul qiling — qoldiq va o‘rtacha tannarx avtomatik yangilanadi.</p></div>
+  </div>
+  <div class="ops-grid">
+    <div class="card form-card">
+      <div class="card-head">
+        <div><h3 class="card-title">Kirim hujjati</h3><div class="card-desc">Barcha miqdorlar kilogrammda kiritiladi</div></div>
+        <span class="badge badge-green">Kirim</span>
+      </div>
+      <form id="inboundForm" novalidate>
+        <div class="form-grid">
+          <div class="field full">
+            <label for="inProduct">Mahsulot</label>
+            <select class="input" id="inProduct" required></select>
+          </div>
+          <div class="field">
+            <label for="inQty">Miqdor</label>
+            <div class="input-suffix"><input class="input" id="inQty" type="number" min="0.1" step="0.1" placeholder="Masalan: 50" inputmode="decimal"><span>kg</span></div>
+          </div>
+          <div class="field">
+            <label for="inPrice">Kelish narxi</label>
+            <div class="input-suffix"><input class="input" id="inPrice" type="number" min="100" step="100" placeholder="1 kg uchun" inputmode="decimal"><span>so‘m/kg</span></div>
+          </div>
+          <div class="field full">
+            <div class="form-note" id="inInfo">Mahsulot tanlanganda amaldagi qoldiq va o‘rtacha tannarx ko‘rsatiladi.</div>
+          </div>
+          <div class="field">
+            <label for="inSupplier">Yetkazib beruvchi</label>
+            <input class="input" id="inSupplier" type="text" placeholder="Masalan: Farg‘ona Agro" maxlength="60" required>
+          </div>
+          <div class="field">
+            <label for="inDoc">Hujjat raqami <span class="muted small">(ixtiyoriy)</span></label>
+            <input class="input" id="inDoc" type="text" placeholder="Masalan: KIR-2026-14" maxlength="30">
+          </div>
+          <div class="field">
+            <label for="inDate">Sana</label>
+            <input class="input" id="inDate" type="date" required>
+          </div>
+          <div class="field">
+            <label for="inNote">Izoh <span class="muted small">(ixtiyoriy)</span></label>
+            <input class="input" id="inNote" type="text" placeholder="Partiya sifati, qadoq va h.k." maxlength="80">
+          </div>
+        </div>
+        <div class="form-error" id="inError" role="alert"></div>
+        <div class="form-actions">
+          <button class="btn btn-ghost" type="button" data-action="reset-in-form">Tozalash</button>
+          <button class="btn btn-primary" type="submit" id="inSubmit"><svg><use href="#i-in"/></svg>Kirimni qayd etish</button>
+        </div>
+      </form>
+    </div>
+    <div class="card card-pad">
+      <div class="card-head">
+        <div><h3 class="card-title">Kirimlar tarixi</h3><div class="card-desc">So‘nggi qabul qilingan partiyalar</div></div>
+        <span class="badge badge-gray" id="inCountBadge">0 ta yozuv</span>
+      </div>
+      <div class="table-wrap" id="inboundTableWrap"></div>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="view-outbound" data-view="outbound">
+  <div class="page-head">
+    <div><h2>Chiqim va hisobdan chiqarish</h2><p>Yaroqsiz mahsulot, qaytarish yoki inventarizatsiya farqini ombordan chiqaring.</p></div>
+  </div>
+  <div class="ops-grid">
+    <div class="card form-card">
+      <div class="card-head">
+        <div><h3 class="card-title">Chiqim hujjati</h3><div class="card-desc">Chiqim tannarx bo‘yicha yo‘qotish sifatida hisoblanadi</div></div>
+        <span class="badge badge-red">Chiqim</span>
+      </div>
+      <form id="outboundForm" novalidate>
+        <div class="form-grid">
+          <div class="field full">
+            <label for="outProduct">Mahsulot</label>
+            <select class="input" id="outProduct" required></select>
+          </div>
+          <div class="field">
+            <label for="outQty">Miqdor</label>
+            <div class="input-suffix"><input class="input" id="outQty" type="number" min="0.1" step="0.1" placeholder="Masalan: 2,5" inputmode="decimal"><span>kg</span></div>
+          </div>
+          <div class="field">
+            <label for="outReason">Sabab</label>
+            <select class="input" id="outReason" required>
+              <option value="Yaroqsiz holat">Yaroqsiz holat</option>
+              <option value="Qaytarish">Yetkazib beruvchiga qaytarish</option>
+              <option value="Ichki ehtiyoj">Ichki ehtiyoj</option>
+              <option value="Inventarizatsiya farqi">Inventarizatsiya farqi</option>
+              <option value="Boshqa">Boshqa</option>
+            </select>
+          </div>
+          <div class="field full">
+            <div class="form-note warn" id="outInfo">Mahsulot tanlanganda mavjud qoldiq va taxminiy chiqim summasi ko‘rsatiladi.</div>
+          </div>
+          <div class="field">
+            <label for="outDate">Sana</label>
+            <input class="input" id="outDate" type="date" required>
+          </div>
+          <div class="field">
+            <label for="outNote">Izoh <span class="muted small">(ixtiyoriy)</span></label>
+            <input class="input" id="outNote" type="text" placeholder="Masalan: sovuqdan zararlangan" maxlength="80">
+          </div>
+        </div>
+        <div class="form-error" id="outError" role="alert"></div>
+        <div class="form-actions">
+          <button class="btn btn-ghost" type="button" data-action="reset-out-form">Tozalash</button>
+          <button class="btn btn-danger" type="submit" id="outSubmit"><svg><use href="#i-out"/></svg>Chiqimni qayd etish</button>
+        </div>
+      </form>
+    </div>
+    <div class="card card-pad">
+      <div class="card-head">
+        <div><h3 class="card-title">Chiqimlar tarixi</h3><div class="card-desc">Hisobdan chiqarilgan mahsulotlar</div></div>
+        <span class="badge badge-gray" id="outCountBadge">0 ta yozuv</span>
+      </div>
+      <div class="table-wrap" id="outboundTableWrap"></div>
+    </div>
   </div>
 </section>
     </main>
