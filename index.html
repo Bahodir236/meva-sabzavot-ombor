@@ -446,6 +446,7 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
       <button class="nav-btn" type="button" data-action="goto" data-view="products"><svg><use href="#i-box"/></svg><span>Mahsulotlar</span><span class="nav-badge" id="navLowBadge" style="display:none">0</span></button>
       <button class="nav-btn" type="button" data-action="goto" data-view="inbound"><svg><use href="#i-in"/></svg><span>Kirim</span></button>
       <button class="nav-btn" type="button" data-action="goto" data-view="outbound"><svg><use href="#i-out"/></svg><span>Chiqim</span></button>
+      <button class="nav-btn" type="button" data-action="goto" data-view="sales"><svg><use href="#i-cart"/></svg><span>Sotuv (kassa)</span></button>
     </nav>
     <div class="sidebar-foot">
       <div class="demo-card">
@@ -714,6 +715,61 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
       </div>
       <div class="table-wrap" id="outboundTableWrap"></div>
     </div>
+  </div>
+</section>
+
+<section class="view" id="view-sales" data-view="sales">
+  <div class="page-head">
+    <div><h2>Kassa va sotuv</h2><p>Mahsulotni tanlang, kilogrammni kiriting va sotuvni bir necha soniyada yakunlang.</p></div>
+    <span class="badge badge-amber">O‘lchov birligi: kg</span>
+  </div>
+  <div class="pos-grid">
+    <div class="card pos-panel">
+      <div class="toolbar" style="margin-bottom:4px">
+        <div class="input-wrap">
+          <svg><use href="#i-search"/></svg>
+          <input class="input" id="posSearch" type="search" placeholder="Mahsulotni tez qidirish..." autocomplete="off">
+        </div>
+      </div>
+      <div class="chip-row" id="posCats"></div>
+      <div class="pos-grid-cards" id="posGrid"></div>
+    </div>
+
+    <div class="card cart-card">
+      <div class="cart-head">
+        <h3><svg width="19" height="19"><use href="#i-cart"/></svg>Savat <span class="cart-count" id="cartCount">0</span></h3>
+        <button class="btn btn-sm btn-ghost" type="button" data-action="cart-clear">Tozalash</button>
+      </div>
+      <div class="cart-body" id="cartBody"></div>
+      <div class="cart-options">
+        <div class="field">
+          <label for="saleCustomer">Xaridor <span class="muted small">(ixtiyoriy)</span></label>
+          <input class="input" id="saleCustomer" type="text" placeholder="Chakana xaridor" maxlength="50">
+        </div>
+        <div class="field">
+          <label>To‘lov turi</label>
+          <div class="pay-row" id="payRow">
+            <button type="button" class="pay-btn active" data-action="pay" data-pay="Naqd">💵 Naqd</button>
+            <button type="button" class="pay-btn" data-action="pay" data-pay="Karta">💳 Karta</button>
+            <button type="button" class="pay-btn" data-action="pay" data-pay="Nasiya">📝 Nasiya</button>
+          </div>
+        </div>
+      </div>
+      <div class="cart-summary">
+        <div class="sum-row"><span>Mahsulot turlari</span><span id="cartLines">0 ta</span></div>
+        <div class="sum-row"><span>Jami og‘irlik</span><span id="cartKg">0 kg</span></div>
+        <div class="sum-total"><span>To‘lanadigan summa</span><b id="cartTotal">0 so‘m</b></div>
+        <button class="btn btn-accent btn-lg btn-block" type="button" id="checkoutBtn" data-action="checkout" disabled><svg><use href="#i-check"/></svg>Sotuvni yakunlash</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card card-pad sales-history">
+    <div class="card-head">
+      <div><h3 class="card-title">So‘nggi sotuvlar</h3><div class="card-desc">Har bir sotuv chekini qayta ko‘rish va chop etish mumkin</div></div>
+      <span class="badge badge-gray" id="salesCountBadge">0 ta sotuv</span>
+    </div>
+    <div class="table-wrap" id="salesTableWrap"></div>
   </div>
 </section>
     </main>
@@ -1663,6 +1719,303 @@ function bindWarehouseEvents() {
 }
 
 /* ============================================================
+   Sotuv moduli: kassa (POS), savat, chek va savdo tarixi
+   ============================================================ */
+
+let cart = [];
+let selectedPayment = 'Naqd';
+let posFilters = { search: '', category: 'all' };
+
+function activeCart() {
+  return cart.map(function (it) {
+    const p = getProduct(it.productId);
+    return p ? { productId: p.id, qty: it.qty, product: p } : null;
+  }).filter(Boolean);
+}
+function cartTotals() {
+  const lines = activeCart();
+  const totalKg = round2(lines.reduce(function (s, l) { return s + l.qty; }, 0));
+  const total = round2(lines.reduce(function (s, l) { return s + l.qty * l.product.price; }, 0));
+  return { lines: lines, count: lines.length, totalKg: totalKg, total: total };
+}
+function normalizeCart() {
+  cart = cart.filter(function (it) { return !!getProduct(it.productId); });
+}
+
+/* ---------- Savat amallari ---------- */
+function addToCart(id) {
+  const p = getProduct(id);
+  if (!p) return;
+  if (p.stock <= 0) { showToast('«' + p.name + '» hozir omborda tugagan.', 'warn'); return; }
+  const item = cart.find(function (it) { return it.productId === id; });
+  if (item) {
+    const next = round2(item.qty + 1);
+    if (next > p.stock) { showToast('Omborda faqat ' + kg(p.stock) + ' «' + p.name + '» qolgan.', 'warn'); return; }
+    item.qty = next;
+  } else {
+    const q = p.stock >= 1 ? 1 : p.stock;
+    cart.push({ productId: id, qty: round2(q) });
+    if (p.stock < 1) showToast('Qoldiq 1 kg dan kam bo‘lgani uchun ' + kg(q) + ' qo‘shildi.', 'info');
+  }
+  renderSales();
+}
+function setCartQty(id, value, silent) {
+  const p = getProduct(id);
+  const item = cart.find(function (it) { return it.productId === id; });
+  if (!p || !item) return;
+  let q = typeof value === 'number' ? value : parseNumber(value);
+  if (isNaN(q) || q <= 0) {
+    cart = cart.filter(function (it) { return it.productId !== id; });
+    if (!silent) showToast('Miqdor 0 bo‘lgani uchun mahsulot savatdan olib tashlandi.', 'info');
+    renderSales();
+    return;
+  }
+  q = round2(q);
+  if (q > p.stock) {
+    q = round2(p.stock);
+    if (!silent) showToast('Ombordagi qoldiq ' + kg(p.stock) + '. Miqdor shunga moslashtirildi.', 'warn');
+  }
+  if (q <= 0) { cart = cart.filter(function (it) { return it.productId !== id; }); }
+  else { item.qty = q; }
+  renderSales();
+}
+function changeCartQty(id, delta) {
+  const item = cart.find(function (it) { return it.productId === id; });
+  if (!item) return;
+  setCartQty(id, round2(item.qty + delta));
+}
+function removeFromCart(id) {
+  cart = cart.filter(function (it) { return it.productId !== id; });
+  renderSales();
+}
+function clearCart() {
+  if (!cart.length) return;
+  cart = [];
+  renderSales();
+  showToast('Savat tozalandi.', 'info');
+}
+
+/* ---------- Sotuvni yakunlash ---------- */
+function completeSale() {
+  normalizeCart();
+  if (!cart.length) { showToast('Savat bo‘sh. Avval mahsulot qo‘shing.', 'warn'); return null; }
+  const lines = activeCart();
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (!(l.qty > 0)) { showToast('Savatda noto‘g‘ri miqdor bor: ' + l.product.name + '.', 'error'); renderSales(); return null; }
+    if (l.qty > l.product.stock + 1e-9) {
+      showToast('«' + l.product.name + '» uchun omborda yetarli emas: ' + kg(l.product.stock) + ' qoldiq, savatda ' + kg(l.qty) + '.', 'error', 4200);
+      renderSales();
+      return null;
+    }
+  }
+  const now = new Date();
+  const customerInput = document.getElementById('saleCustomer');
+  const customer = (customerInput && customerInput.value.trim()) || (selectedPayment === 'Nasiya' ? 'Nasiya xaridori' : 'Chakana xaridor');
+  const items = lines.map(function (l) {
+    const p = l.product;
+    return { productId: p.id, name: p.name, emoji: p.emoji, category: p.category, qty: round2(l.qty), price: p.price, cost: p.cost };
+  });
+  const total = round2(items.reduce(function (s, it) { return s + it.qty * it.price; }, 0));
+  const profit = round2(items.reduce(function (s, it) { return s + (it.price - it.cost) * it.qty; }, 0));
+  items.forEach(function (it) {
+    const p = getProduct(it.productId);
+    p.stock = round2(Math.max(0, p.stock - it.qty));
+  });
+  const sale = {
+    id: nextId('sale'), number: 'S-' + (state.saleSeq++), date: toISODateTime(now), customer: customer,
+    payment: selectedPayment, items: items, total: total, profit: profit
+  };
+  state.sales.unshift(sale);
+  saveState();
+  cart = [];
+  if (customerInput) customerInput.value = '';
+  selectedPayment = 'Naqd';
+  renderAll();
+  openReceiptModal(sale.id);
+  showToast('Sotuv yakunlandi: ' + sale.number + ' · ' + money(sale.total));
+  return sale;
+}
+
+/* ---------- Chek ---------- */
+function receiptHtml(sale) {
+  const rows = sale.items.map(function (it) {
+    return '<div class="r-item">' +
+      '<div class="r-row"><span>' + esc(it.name) + '</span><span>' + money(it.price * it.qty) + '</span></div>' +
+      '<div class="r-row" style="font-size:10.5px;color:#56685C"><span>' + kg(it.qty) + ' × ' + money(it.price) + '/kg</span><span></span></div>' +
+      '</div>';
+  }).join('');
+  return '<div id="receiptPrint" class="receipt">' +
+    '<h4>BARAKA</h4>' +
+    '<div class="r-sub">Meva-sabzavot savdo va ombor tizimi<br>Urganch shahri, Dehqon bozori · +998 99 000 00 00</div>' +
+    '<div class="r-line"></div>' +
+    '<div class="r-row"><span>Chek raqami:</span><span>' + esc(sale.number) + '</span></div>' +
+    '<div class="r-row"><span>Sana:</span><span>' + fmtDateTime(sale.date) + '</span></div>' +
+    '<div class="r-row"><span>Xaridor:</span><span>' + esc(sale.customer) + '</span></div>' +
+    '<div class="r-row"><span>To‘lov turi:</span><span>' + esc(sale.payment) + '</span></div>' +
+    '<div class="r-line"></div>' +
+    '<div class="r-items">' + rows + '</div>' +
+    '<div class="r-line"></div>' +
+    '<div class="r-row r-total"><span>JAMI</span><span>' + money(sale.total) + '</span></div>' +
+    '<div class="r-row" style="margin-top:4px"><span>Jami og‘irlik:</span><span>' + kg(saleKg(sale)) + '</span></div>' +
+    '<div class="r-line"></div>' +
+    '<div class="r-thanks">Xaridingiz uchun rahmat!<br>Mahsulotlarimiz har doim yangi va sifatli.</div>' +
+    '</div>';
+}
+function openReceiptModal(saleId) {
+  const sale = state.sales.find(function (s) { return s.id === saleId; });
+  if (!sale) return;
+  openModal(
+    '<div class="modal-head no-print"><div><h3>Sotuv cheki</h3><p>' + esc(sale.number) + ' · ' + fmtDateTime(sale.date) + '</p></div>' +
+    '<button class="icon-btn" type="button" data-action="close-modal" aria-label="Yopish"><svg><use href="#i-close"/></svg></button></div>' +
+    '<div class="modal-body">' + receiptHtml(sale) +
+    '<div class="modal-foot no-print"><button class="btn" type="button" data-action="close-modal">Yopish</button>' +
+    '<button class="btn btn-primary" type="button" data-action="print-receipt"><svg><use href="#i-print"/></svg>Chop etish</button></div></div>',
+    'modal-xs');
+}
+
+/* ---------- Render ---------- */
+function renderSales() {
+  const root = document.getElementById('view-sales');
+  if (!root) return;
+  normalizeCart();
+
+  /* Kategoriya chiplari */
+  const catsEl = document.getElementById('posCats');
+  if (catsEl) {
+    let html = '<button type="button" class="chip' + (posFilters.category === 'all' ? ' active' : '') + '" data-action="pos-cat" data-cat="all">Barchasi</button>';
+    Object.keys(CATEGORIES).forEach(function (key) {
+      const c = CATEGORIES[key];
+      const count = state.products.filter(function (p) { return p.category === key; }).length;
+      if (!count) return;
+      html += '<button type="button" class="chip' + (posFilters.category === key ? ' active' : '') + '" data-action="pos-cat" data-cat="' + key + '">' + c.emoji + ' ' + c.label + ' <span style="opacity:.65">' + count + '</span></button>';
+    });
+    catsEl.innerHTML = html;
+  }
+
+  /* Mahsulot kartochkalari */
+  const q = posFilters.search.trim().toLowerCase();
+  const list = state.products.filter(function (p) {
+    if (posFilters.category !== 'all' && p.category !== posFilters.category) return false;
+    if (q && p.name.toLowerCase().indexOf(q) < 0) return false;
+    return true;
+  }).sort(function (a, b) {
+    if (a.stock <= 0 && b.stock > 0) return 1;
+    if (a.stock > 0 && b.stock <= 0) return -1;
+    return a.name.localeCompare(b.name, 'uz');
+  });
+  const grid = document.getElementById('posGrid');
+  if (grid) {
+    if (!list.length) {
+      grid.innerHTML = '<div class="empty" style="grid-column:1/-1"><b>🔍</b>Mahsulot topilmadi. Qidiruvni o‘zgartiring yoki boshqa kategoriyani tanlang.</div>';
+    } else {
+      grid.innerHTML = list.map(function (p) {
+        const c = catOf(p.category);
+        const inCart = cart.find(function (it) { return it.productId === p.id; });
+        const out = p.stock <= 0;
+        return '<div class="pos-card' + (out ? ' out' : '') + '">' +
+          (inCart ? '<span class="in-cart">Savatda: ' + num(inCart.qty) + ' kg</span>' : '') +
+          '<div class="pos-emoji" style="background:' + c.color + '">' + p.emoji + '</div>' +
+          '<div class="pos-name">' + esc(p.name) + '</div>' +
+          '<div class="pos-meta"><span>' + (out ? 'Tugagan' : 'Qoldiq: ' + kg(p.stock)) + '</span></div>' +
+          '<div class="pos-price">' + money(p.price) + '<span class="muted small" style="font-weight:600"> /kg</span></div>' +
+          '<button class="pos-add" type="button" data-action="cart-add" data-id="' + p.id + '"' + (out ? ' disabled' : '') + '>' + (out ? 'Mavjud emas' : '+ Savatga') + '</button>' +
+          '</div>';
+      }).join('');
+    }
+  }
+
+  /* Savat */
+  const totals = cartTotals();
+  const countEl = document.getElementById('cartCount');
+  if (countEl) countEl.textContent = totals.count;
+  const body = document.getElementById('cartBody');
+  if (body) {
+    if (!totals.count) {
+      body.innerHTML = '<div class="cart-empty"><span class="big">🛒</span>Savat hozircha bo‘sh.<br>Chapdagi mahsulotlardan kerakli kilogrammni tanlab qo‘shing.</div>';
+    } else {
+      body.innerHTML = totals.lines.map(function (l) {
+        const p = l.product;
+        return '<div class="cart-item"><div>' +
+          '<div class="cart-item-name">' + p.emoji + ' ' + esc(p.name) + '</div>' +
+          '<div class="cart-item-price">' + money(p.price) + '/kg · omborda ' + kg(p.stock) + '</div>' +
+          '<div class="cart-qty">' +
+          '<button class="qty-btn" type="button" data-action="cart-dec" data-id="' + p.id + '" aria-label="Kamaytirish">−</button>' +
+          '<input class="input qty-input" type="number" min="0.1" step="0.1" value="' + l.qty + '" data-cart-qty="' + p.id + '" inputmode="decimal" aria-label="' + esc(p.name) + ' miqdori (kg)">' +
+          '<button class="qty-btn" type="button" data-action="cart-inc" data-id="' + p.id + '" aria-label="Oshirish">+</button>' +
+          '<button class="cart-remove" type="button" data-action="cart-remove" data-id="' + p.id + '">O‘chirish</button>' +
+          '</div></div>' +
+          '<div class="cart-item-sum">' + money(p.price * l.qty) + '<div class="cart-stock">' + kg(l.qty) + '</div></div>' +
+          '</div>';
+      }).join('');
+    }
+  }
+  const setText = function (id, text) { const el = document.getElementById(id); if (el) el.textContent = text; };
+  setText('cartLines', totals.count + ' ta');
+  setText('cartKg', kg(totals.totalKg));
+  setText('cartTotal', money(totals.total));
+  const checkoutBtn = document.getElementById('checkoutBtn');
+  if (checkoutBtn) checkoutBtn.disabled = !totals.count;
+  const payRow = document.getElementById('payRow');
+  if (payRow) {
+    payRow.querySelectorAll('[data-pay]').forEach(function (b) { b.classList.toggle('active', b.dataset.pay === selectedPayment); });
+  }
+
+  /* Savdo tarixi */
+  const salesWrap = document.getElementById('salesTableWrap');
+  const badge = document.getElementById('salesCountBadge');
+  if (badge) badge.textContent = state.sales.length + ' ta sotuv';
+  if (salesWrap) {
+    if (!state.sales.length) {
+      salesWrap.innerHTML = '<div class="empty"><b>🧾</b>Hozircha sotuvlar yo‘q. Birinchi savdoni kassada yakunlang.</div>';
+    } else {
+      const latest = state.sales.slice().sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, 12);
+      const payClass = { 'Naqd': 'badge-green', 'Karta': 'badge-blue', 'Nasiya': 'badge-amber' };
+      salesWrap.innerHTML = '<table class="table"><thead><tr><th>Chek</th><th>Xaridor</th><th>Mahsulotlar</th><th>To‘lov</th><th class="num">Og‘irlik</th><th class="num">Summa</th><th style="text-align:right">Amal</th></tr></thead><tbody>' +
+        latest.map(function (s) {
+          const names = s.items.map(function (it) { return it.name; });
+          const summary = names.slice(0, 2).join(', ') + (names.length > 2 ? ' +' + (names.length - 2) + ' ta' : '');
+          return '<tr><td class="nowrap"><b>' + esc(s.number) + '</b><br><span class="muted small">' + fmtDateTime(s.date) + '</span></td>' +
+            '<td>' + esc(s.customer) + '</td>' +
+            '<td><b>' + esc(summary) + '</b><br><span class="muted small">' + s.items.length + ' tur · ' + kg(saleKg(s)) + '</span></td>' +
+            '<td><span class="badge ' + (payClass[s.payment] || 'badge-gray') + '">' + esc(s.payment) + '</span></td>' +
+            '<td class="num">' + kg(saleKg(s)) + '</td>' +
+            '<td class="num strong">' + money(s.total) + '</td>' +
+            '<td><div class="actions"><button class="btn btn-sm btn-soft" type="button" data-action="view-sale" data-id="' + s.id + '"><svg><use href="#i-file"/></svg>Chek</button></div></td></tr>';
+        }).join('') + '</tbody></table>';
+    }
+  }
+}
+
+/* ---------- Hodisalar ---------- */
+function bindSalesEvents() {
+  const search = document.getElementById('posSearch');
+  if (search) search.addEventListener('input', function () { posFilters.search = search.value; renderSales(); });
+  document.addEventListener('change', function (e) {
+    const target = e.target.closest ? e.target.closest('[data-cart-qty]') : null;
+    if (target) setCartQty(target.dataset.cartQty, target.value);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && e.target && e.target.matches && e.target.matches('[data-cart-qty]')) { e.preventDefault(); e.target.blur(); }
+  });
+  document.addEventListener('click', function (e) {
+    const trigger = e.target.closest('[data-action]');
+    if (!trigger) return;
+    const action = trigger.dataset.action;
+    if (action === 'pos-cat') { posFilters.category = trigger.dataset.cat; renderSales(); }
+    else if (action === 'cart-add') { addToCart(trigger.dataset.id); }
+    else if (action === 'cart-inc') { changeCartQty(trigger.dataset.id, 1); }
+    else if (action === 'cart-dec') { changeCartQty(trigger.dataset.id, -1); }
+    else if (action === 'cart-remove') { removeFromCart(trigger.dataset.id); }
+    else if (action === 'cart-clear') { clearCart(); }
+    else if (action === 'pay') { selectedPayment = trigger.dataset.pay; renderSales(); }
+    else if (action === 'checkout') { completeSale(); }
+    else if (action === 'view-sale') { openReceiptModal(trigger.dataset.id); }
+    else if (action === 'print-receipt') { window.print(); }
+  });
+}
+
+/* ============================================================
    Ilovani ishga tushirish
    ============================================================ */
 function initApp() {
@@ -1679,9 +2032,6 @@ function initApp() {
   document.querySelectorAll('[data-action="goto"]').forEach(function (el) {
     if (!document.getElementById('view-' + el.dataset.view)) el.style.display = 'none';
   });
-  if (!document.getElementById('inProduct')) {
-    document.querySelectorAll('[data-action="quick-in"]').forEach(function (el) { el.style.display = 'none'; });
-  }
   const versionEl = document.getElementById('appVersion');
   if (versionEl) versionEl.textContent = 'v' + APP_VERSION;
   if (window.console && console.info) console.info('Baraka ombor tizimi v' + APP_VERSION + ' ishga tushdi.');
