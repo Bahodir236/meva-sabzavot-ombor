@@ -1811,7 +1811,13 @@ function completeSale() {
   }
   const now = new Date();
   const customerInput = document.getElementById('saleCustomer');
-  const customer = (customerInput && customerInput.value.trim()) || (selectedPayment === 'Nasiya' ? 'Nasiya xaridori' : 'Chakana xaridor');
+  const typedCustomer = customerInput ? customerInput.value.trim() : '';
+  if (selectedPayment === 'Nasiya' && typedCustomer.length < 2) {
+    showToast('Nasiya sotuv uchun xaridor ismini kiriting.', 'warn');
+    if (customerInput) customerInput.focus();
+    return null;
+  }
+  const customer = typedCustomer || 'Chakana xaridor';
   const items = lines.map(function (l) {
     const p = l.product;
     return { productId: p.id, name: p.name, emoji: p.emoji, category: p.category, qty: round2(l.qty), price: p.price, cost: p.cost };
@@ -2032,6 +2038,9 @@ function initApp() {
   document.querySelectorAll('[data-action="goto"]').forEach(function (el) {
     if (!document.getElementById('view-' + el.dataset.view)) el.style.display = 'none';
   });
+  if (!document.getElementById('inProduct')) {
+    document.querySelectorAll('[data-action="quick-in"]').forEach(function (el) { el.style.display = 'none'; });
+  }
   const versionEl = document.getElementById('appVersion');
   if (versionEl) versionEl.textContent = 'v' + APP_VERSION;
   if (window.console && console.info) console.info('Baraka ombor tizimi v' + APP_VERSION + ' ishga tushdi.');
