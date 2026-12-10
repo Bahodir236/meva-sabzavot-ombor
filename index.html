@@ -447,6 +447,7 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
       <button class="nav-btn" type="button" data-action="goto" data-view="inbound"><svg><use href="#i-in"/></svg><span>Kirim</span></button>
       <button class="nav-btn" type="button" data-action="goto" data-view="outbound"><svg><use href="#i-out"/></svg><span>Chiqim</span></button>
       <button class="nav-btn" type="button" data-action="goto" data-view="sales"><svg><use href="#i-cart"/></svg><span>Sotuv (kassa)</span></button>
+      <button class="nav-btn" type="button" data-action="goto" data-view="reports"><svg><use href="#i-chart"/></svg><span>Hisobotlar</span></button>
     </nav>
     <div class="sidebar-foot">
       <div class="demo-card">
@@ -770,6 +771,76 @@ select.input{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xml
       <span class="badge badge-gray" id="salesCountBadge">0 ta sotuv</span>
     </div>
     <div class="table-wrap" id="salesTableWrap"></div>
+  </div>
+</section>
+
+<section class="view" id="view-reports" data-view="reports">
+  <div class="page-head">
+    <div><h2>Hisobotlar va tahlil</h2><p>Davr bo‘yicha tushum, foyda, ombor qiymati va harakatlar tarixini ko‘rib chiqing.</p></div>
+  </div>
+
+  <div class="card card-pad" style="margin-bottom:16px">
+    <div class="report-controls">
+      <div class="seg" id="periodSeg">
+        <button type="button" data-action="report-period" data-period="today">Bugun</button>
+        <button type="button" data-action="report-period" data-period="7">7 kun</button>
+        <button type="button" data-action="report-period" data-period="30">30 kun</button>
+        <button type="button" data-action="report-period" data-period="all">Barchasi</button>
+      </div>
+      <div class="field"><label for="repFrom">Dan</label><input class="input" id="repFrom" type="date"></div>
+      <div class="field"><label for="repTo">Gacha</label><input class="input" id="repTo" type="date"></div>
+      <button class="btn btn-soft" type="button" data-action="report-apply"><svg><use href="#i-calendar"/></svg>Qo‘llash</button>
+      <div class="period-label" id="periodLabel">Tanlangan davr: —</div>
+    </div>
+  </div>
+
+  <div class="report-grid">
+    <div class="rep-card"><span>Umumiy tushum</span><b id="repRevenue">0 so‘m</b><small id="repRevenueSmall">—</small></div>
+    <div class="rep-card"><span>Sotuvlar soni</span><b id="repSalesCount">0 ta</b><small id="repSalesSmall">—</small></div>
+    <div class="rep-card"><span>Sof foyda</span><b id="repProfit" class="text-green">0 so‘m</b><small id="repProfitSmall">—</small></div>
+    <div class="rep-card"><span>Chiqim (yo‘qotish)</span><b id="repOutLoss" class="text-red">0 so‘m</b><small id="repOutSmall">—</small></div>
+    <div class="rep-card"><span>Kirim qiymati</span><b id="repInValue">0 so‘m</b><small id="repInSmall">—</small></div>
+  </div>
+
+  <div class="reports-two">
+    <div class="card card-pad">
+      <div class="card-head">
+        <div><h3 class="card-title">Eng ko‘p sotilgan mahsulotlar</h3><div class="card-desc">Tanlangan davrda kilogramm va tushum bo‘yicha</div></div>
+      </div>
+      <div class="table-wrap" id="topProductsWrap"></div>
+    </div>
+    <div class="card card-pad">
+      <div class="report-table-head">
+        <div><h3 class="card-title">Ombor qoldig‘i bahosi</h3><div class="card-desc">Tannarx va sotuv narxi bo‘yicha potensial</div></div>
+        <div class="export-row"><button class="btn btn-sm btn-soft" type="button" data-action="export-stock"><svg><use href="#i-download"/></svg>CSV</button></div>
+      </div>
+      <div class="table-wrap" id="stockReportWrap"></div>
+    </div>
+  </div>
+
+  <div class="reports-three">
+    <div class="card card-pad">
+      <div class="report-table-head">
+        <div><h3 class="card-title">Harakatlar tarixi</h3><div class="card-desc">Kirim, chiqim va sotuv yozuvlari yagona jadvalda</div></div>
+        <div class="export-row">
+          <button class="btn btn-sm btn-soft" type="button" data-action="export-movements"><svg><use href="#i-download"/></svg>Harakatlar CSV</button>
+          <button class="btn btn-sm btn-soft" type="button" data-action="export-sales"><svg><use href="#i-download"/></svg>Sotuvlar CSV</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div class="seg" id="movementSeg">
+          <button type="button" data-action="movement-type" data-type="all">Barchasi</button>
+          <button type="button" data-action="movement-type" data-type="in">Kirim</button>
+          <button type="button" data-action="movement-type" data-type="out">Chiqim</button>
+          <button type="button" data-action="movement-type" data-type="sale">Sotuv</button>
+        </div>
+        <div class="input-wrap">
+          <svg><use href="#i-search"/></svg>
+          <input class="input" id="movementSearch" type="search" placeholder="Mahsulot, xaridor yoki hujjat..." autocomplete="off">
+        </div>
+      </div>
+      <div class="table-wrap" id="movementTableWrap"></div>
+    </div>
   </div>
 </section>
     </main>
@@ -2018,6 +2089,243 @@ function bindSalesEvents() {
     else if (action === 'checkout') { completeSale(); }
     else if (action === 'view-sale') { openReceiptModal(trigger.dataset.id); }
     else if (action === 'print-receipt') { window.print(); }
+  });
+}
+
+/* ============================================================
+   Hisobotlar moduli: davr tahlili, ombor bahosi, harakatlar, CSV
+   ============================================================ */
+
+let reportState = { period: '7', from: '', to: '', movementType: 'all', movementSearch: '' };
+
+function reportRange() {
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  if (reportState.period === 'today') return [toISODate(today), toISODate(today)];
+  if (reportState.period === '7') return [toISODate(shiftDate(-6)), toISODate(today)];
+  if (reportState.period === '30') return [toISODate(shiftDate(-29)), toISODate(today)];
+  if (reportState.period === 'all') return [null, null];
+  let from = reportState.from || null;
+  let to = reportState.to || null;
+  if (from && to && from > to) { const t = from; from = to; to = t; }
+  return [from, to];
+}
+function inReportRange(iso, range) {
+  const d = String(iso || '').slice(0, 10);
+  if (range[0] && d < range[0]) return false;
+  if (range[1] && d > range[1]) return false;
+  return true;
+}
+function rangeText(range) {
+  if (!range[0] && !range[1]) return 'Barcha davr';
+  if (range[0] && range[1] && range[0] === range[1]) return fmtDate(range[0]);
+  return (range[0] ? fmtDate(range[0]) : 'boshidan') + ' – ' + (range[1] ? fmtDate(range[1]) : 'bugungacha');
+}
+function reportSalesInRange(range) {
+  return state.sales.filter(function (s) { return inReportRange(s.date, range); })
+    .sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+}
+function reportMovements(filtered) {
+  const rows = [];
+  state.sales.forEach(function (s) {
+    rows.push({
+      date: s.date, type: 'sale', label: 'Sotuv', badge: 'badge-amber',
+      product: s.items.map(function (it) { return it.name + ' (' + num(it.qty) + ' kg)'; }).join(', '),
+      qty: saleKg(s), unitPrice: saleKg(s) > 0 ? s.total / saleKg(s) : 0, total: s.total,
+      party: s.customer, doc: s.number, note: s.payment + ' to‘lov'
+    });
+  });
+  state.operations.forEach(function (o) {
+    rows.push({
+      date: o.date, type: o.type, label: o.type === 'in' ? 'Kirim' : 'Chiqim', badge: o.type === 'in' ? 'badge-green' : 'badge-red',
+      product: o.productName || (getProduct(o.productId) ? getProduct(o.productId).name : 'Mahsulot'),
+      qty: o.qty, unitPrice: o.price, total: o.total,
+      party: o.type === 'in' ? (o.supplier || '—') : (o.reason || 'Chiqim'),
+      doc: o.docNo || '—', note: o.note || '—'
+    });
+  });
+  rows.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+  return rows.filter(function (r) {
+    if (filtered && reportState.movementType !== 'all' && r.type !== reportState.movementType) return false;
+    const q = reportState.movementSearch.trim().toLowerCase();
+    if (q) {
+      const hay = [r.product, r.party, r.doc, r.note, r.label, r.type].join(' ').toLowerCase();
+      if (hay.indexOf(q) < 0) return false;
+    }
+    return true;
+  });
+}
+
+function renderReports() {
+  const root = document.getElementById('view-reports');
+  if (!root) return;
+  const range = reportRange();
+  const fromEl = document.getElementById('repFrom');
+  const toEl = document.getElementById('repTo');
+  if (fromEl && toEl && reportState.period !== 'custom') {
+    fromEl.value = range[0] || '';
+    toEl.value = range[1] || '';
+  }
+  document.querySelectorAll('#periodSeg button').forEach(function (b) { b.classList.toggle('active', b.dataset.period === reportState.period); });
+  document.querySelectorAll('#movementSeg button').forEach(function (b) { b.classList.toggle('active', b.dataset.type === reportState.movementType); });
+
+  const sales = reportSalesInRange(range);
+  const rangeOps = state.operations.filter(function (o) { return inReportRange(o.date, range); });
+  const ins = rangeOps.filter(function (o) { return o.type === 'in'; });
+  const outs = rangeOps.filter(function (o) { return o.type === 'out'; });
+  const revenue = sales.reduce(function (s, x) { return s + x.total; }, 0);
+  const profit = sales.reduce(function (s, x) { return s + saleProfit(x); }, 0);
+  const totalKgSold = sales.reduce(function (s, x) { return s + saleKg(x); }, 0);
+  const avgCheck = sales.length ? revenue / sales.length : 0;
+  const outLoss = outs.reduce(function (s, o) { return s + o.total; }, 0);
+  const inValue = ins.reduce(function (s, o) { return s + o.total; }, 0);
+  const inKg = ins.reduce(function (s, o) { return s + o.qty; }, 0);
+  const margin = revenue > 0 ? Math.round(profit / revenue * 100) : 0;
+
+  const set = function (id, text) { const el = document.getElementById(id); if (el) el.textContent = text; };
+  set('repRevenue', money(revenue));
+  set('repRevenueSmall', kg(totalKgSold) + ' sotilgan · ' + rangeText(range));
+  set('repSalesCount', sales.length + ' ta');
+  set('repSalesSmall', 'O‘rtacha chek: ' + money(avgCheck));
+  set('repProfit', money(profit));
+  set('repProfitSmall', 'Rentabellik: ' + margin + '%');
+  set('repOutLoss', money(outLoss));
+  set('repOutSmall', outs.length + ' ta chiqim yozuvi');
+  set('repInValue', money(inValue));
+  set('repInSmall', ins.length + ' ta kirim · ' + kg(inKg));
+  set('periodLabel', 'Tanlangan davr: ' + rangeText(range));
+
+  /* Eng ko'p sotilgan mahsulotlar */
+  const topMap = {};
+  sales.forEach(function (s) {
+    s.items.forEach(function (it) {
+      const key = it.productId || it.name;
+      if (!topMap[key]) topMap[key] = { name: it.name, emoji: it.emoji || '🍎', category: it.category || 'meva', qty: 0, revenue: 0, profit: 0 };
+      topMap[key].qty += it.qty;
+      topMap[key].revenue += it.qty * it.price;
+      topMap[key].profit += (it.price - (it.cost || 0)) * it.qty;
+    });
+  });
+  const top = Object.keys(topMap).map(function (k) { return topMap[k]; }).sort(function (a, b) { return b.revenue - a.revenue; }).slice(0, 6);
+  const topWrap = document.getElementById('topProductsWrap');
+  if (!top.length) {
+    topWrap.innerHTML = '<div class="empty"><b>📊</b>Tanlangan davrda sotuvlar yo‘q. Davrni o‘zgartirib ko‘ring yoki yangi sotuv amalga oshiring.</div>';
+  } else {
+    topWrap.innerHTML = '<table class="table" style="min-width:440px"><thead><tr><th>#</th><th>Mahsulot</th><th class="num">Miqdor</th><th class="num">Tushum</th><th class="num">Foyda</th></tr></thead><tbody>' +
+      top.map(function (t, i) {
+        const c = catOf(t.category);
+        return '<tr><td class="muted strong">' + (i + 1) + '</td>' +
+          '<td><div class="prod-cell"><div class="prod-emoji" style="background:' + c.color + '">' + t.emoji + '</div><div><b>' + esc(t.name) + '</b><small>' + c.label + '</small></div></div></td>' +
+          '<td class="num strong">' + kg(round2(t.qty)) + '</td><td class="num">' + money(t.revenue) + '</td><td class="num text-green strong">' + money(t.profit) + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  /* Ombor qoldig'i bahosi */
+  const stockList = state.products.slice().sort(function (a, b) { return b.stock * b.cost - a.stock * a.cost; });
+  const stockValue = stockList.reduce(function (s, p) { return s + p.stock * p.cost; }, 0);
+  const retailValue = stockList.reduce(function (s, p) { return s + p.stock * p.price; }, 0);
+  const stockWrap = document.getElementById('stockReportWrap');
+  if (!stockList.length) {
+    stockWrap.innerHTML = '<div class="empty"><b>📦</b>Omborda mahsulot yo‘q.</div>';
+  } else {
+    stockWrap.innerHTML = '<table class="table" style="min-width:460px"><thead><tr><th>Mahsulot</th><th class="num">Qoldiq</th><th class="num">Tannarx</th><th class="num">Ombor qiymati</th></tr></thead><tbody>' +
+      stockList.map(function (p) {
+        return '<tr><td>' + productCell(p.id, p.name) + '</td><td class="num strong">' + kg(p.stock) + '</td><td class="num">' + money(p.cost) + '</td><td class="num strong">' + money(productValue(p)) + '</td></tr>';
+      }).join('') + '</tbody><tfoot><tr><td>Jami (tannarx)</td><td class="num">' + kg(state.products.reduce(function (s, p) { return s + p.stock; }, 0)) + '</td><td class="num muted">Sotuv bahosi: ' + money(retailValue) + '</td><td class="num">' + money(stockValue) + '</td></tr></tfoot></table>';
+  }
+
+  /* Harakatlar tarixi */
+  const rows = reportMovements(true).slice(0, 60);
+  const movWrap = document.getElementById('movementTableWrap');
+  if (!rows.length) {
+    movWrap.innerHTML = '<div class="empty"><b>🗂️</b>Tanlangan davr va filtrlarga mos harakatlar topilmadi.</div>';
+  } else {
+    movWrap.innerHTML = '<table class="table" style="min-width:960px"><thead><tr><th>Sana</th><th>Tur</th><th>Mahsulot</th><th class="num">Miqdor</th><th class="num">Narx</th><th class="num">Summa</th><th>Kontragent / Sabab</th><th>Hujjat / Izoh</th></tr></thead><tbody>' +
+      rows.map(function (r) {
+        return '<tr><td class="nowrap"><b>' + fmtDate(r.date) + '</b><br><span class="muted small">' + fmtDateTime(r.date).slice(11) + '</span></td>' +
+          '<td><span class="badge ' + r.badge + '">' + r.label + '</span></td>' +
+          '<td style="max-width:260px"><b>' + esc(r.product) + '</b></td>' +
+          '<td class="num strong">' + kg(r.qty) + '</td><td class="num">' + money(r.unitPrice) + '</td>' +
+          '<td class="num strong ' + (r.type === 'out' ? 'text-red' : r.type === 'in' ? 'text-green' : '') + '">' + (r.type === 'out' ? '−' : r.type === 'in' ? '+' : '') + money(r.total) + '</td>' +
+          '<td>' + esc(r.party) + '</td><td class="muted small">' + esc(r.doc) + (r.note && r.note !== '—' ? '<br>' + esc(r.note) : '') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+}
+
+/* ---------- CSV eksport ---------- */
+function csvCell(value) {
+  const s = String(value == null ? '' : value);
+  return '"' + s.replace(/"/g, '""') + '"';
+}
+function downloadCSV(filename, headers, rows) {
+  const lines = [headers].concat(rows).map(function (row) { return row.map(csvCell).join(';'); });
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 800);
+  showToast('CSV fayl yuklab olindi: ' + filename, 'success');
+}
+function exportStockCSV() {
+  const headers = ['Kategoriya', 'Mahsulot', 'Qoldiq (kg)', 'Kelish narxi (so‘m/kg)', 'Sotuv narxi (so‘m/kg)', 'Ombor qiymati (so‘m)', 'Minimal qoldiq (kg)', 'Holat'];
+  const rows = state.products.slice().sort(function (a, b) { return a.name.localeCompare(b.name, 'uz'); }).map(function (p) {
+    return [catOf(p.category).label, p.name, num(p.stock), p.cost, p.price, Math.round(productValue(p)), num(p.minStock),
+      p.stock <= 0 ? 'Tugagan' : isLow(p) ? 'Kam qoldi' : 'Yetarli'];
+  });
+  downloadCSV('ombor_qoldiq_' + todayStr() + '.csv', headers, rows);
+}
+function exportSalesCSV() {
+  const range = reportRange();
+  const sales = reportSalesInRange(range);
+  const headers = ['Sotuv raqami', 'Sana', 'Xaridor', 'To‘lov turi', 'Mahsulotlar', 'Jami og‘irlik (kg)', 'Tushum (so‘m)', 'Sof foyda (so‘m)'];
+  const rows = sales.map(function (s) {
+    return [s.number, fmtDateTime(s.date), s.customer, s.payment,
+      s.items.map(function (it) { return it.name + ' (' + num(it.qty) + ' kg x ' + it.price + ')'; }).join('; '),
+      num(saleKg(s)), Math.round(s.total), Math.round(saleProfit(s))];
+  });
+  const suffix = range[0] || range[1] ? (range[0] || 'boshidan') + '_' + (range[1] || todayStr()) : 'barchasi';
+  downloadCSV('sotuvlar_' + suffix + '.csv', headers, rows);
+}
+function exportMovementsCSV() {
+  const range = reportRange();
+  const rowsData = reportMovements(true);
+  const headers = ['Sana', 'Tur', 'Mahsulot', 'Miqdor (kg)', 'Narx (so‘m/kg)', 'Summa (so‘m)', 'Kontragent / Sabab', 'Hujjat', 'Izoh'];
+  const rows = rowsData.map(function (r) {
+    return [fmtDateTime(r.date), r.label, r.product, num(r.qty), Math.round(r.unitPrice), Math.round(r.total), r.party, r.doc, r.note];
+  });
+  const suffix = range[0] || range[1] ? (range[0] || 'boshidan') + '_' + (range[1] || todayStr()) : 'barchasi';
+  downloadCSV('harakatlar_' + suffix + '.csv', headers, rows);
+}
+
+/* ---------- Hodisalar ---------- */
+function bindReportsEvents() {
+  const search = document.getElementById('movementSearch');
+  if (search) search.addEventListener('input', function () { reportState.movementSearch = search.value; renderReports(); });
+  document.addEventListener('click', function (e) {
+    const trigger = e.target.closest('[data-action]');
+    if (!trigger) return;
+    const action = trigger.dataset.action;
+    if (action === 'report-period') {
+      reportState.period = trigger.dataset.period;
+      reportState.from = ''; reportState.to = '';
+      renderReports();
+    } else if (action === 'report-apply') {
+      const fromEl = document.getElementById('repFrom');
+      const toEl = document.getElementById('repTo');
+      let from = fromEl ? fromEl.value : '';
+      let to = toEl ? toEl.value : '';
+      if (from && to && from > to) { const t = from; from = to; to = t; if (fromEl) fromEl.value = from; if (toEl) toEl.value = to; showToast('Sanalar o‘rin almashtirildi: dan sanasi gacha sanasidan kichik bo‘lishi kerak.', 'info'); }
+      if (!from && !to) { showToast('Kamida bitta sanani tanlang yoki tezkor davr tugmasidan foydalaning.', 'warn'); return; }
+      reportState.period = 'custom'; reportState.from = from; reportState.to = to;
+      renderReports();
+    } else if (action === 'movement-type') {
+      reportState.movementType = trigger.dataset.type;
+      renderReports();
+    }
   });
 }
 
