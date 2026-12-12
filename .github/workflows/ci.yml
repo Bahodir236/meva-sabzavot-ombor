@@ -1,0 +1,71 @@
+name: CI — Sifat nazorati
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sifat-nazorati:
+    name: HTML va JavaScript tekshiruvi
+    runs-on: ubuntu-latest
+    steps:
+      - name: Repozitoriyani olish
+        uses: actions/checkout@v4
+
+      - name: Node.js 22 ni o'rnatish
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: index.html tuzilishi va JS sintaksisini tekshirish
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const xatolar = [];
+          const talablar = [
+            '<!DOCTYPE html>',
+            '<html lang="uz">',
+            'id="view-dashboard"',
+            'id="view-products"',
+            'id="view-sales"',
+            'id="view-reports"',
+            'function completeSale',
+            'function renderReports',
+            'function downloadCSV',
+            'localStorage'
+          ];
+          for (const t of talablar) {
+            if (!html.includes(t)) xatolar.push('Yetishmayotgan qism: ' + t);
+          }
+          const script = html.match(/<script>([\s\S]*?)<\/script>/);
+          if (!script) {
+            xatolar.push('Inline <script> bloki topilmadi');
+          } else {
+            try {
+              new Function(script[1]);
+              console.log('JS sintaksisi: OK (' + script[1].length + ' belgi)');
+            } catch (e) {
+              xatolar.push('JS sintaksis xatosi: ' + e.message);
+            }
+          }
+          if (/<script[^>]+src=["']https?:/i.test(html)) xatolar.push('Tashqi script CDN ga havola topildi');
+          if (/<link[^>]+href=["']https?:[^"']+\.css/i.test(html)) xatolar.push('Tashqi CSS CDN ga havola topildi');
+          const hajm = Buffer.byteLength(html, 'utf8') / 1024;
+          console.log('index.html hajmi: ' + hajm.toFixed(1) + ' KB');
+          if (hajm < 20) xatolar.push('index.html kutilganidan juda kichik');
+          const bolimlar = (html.match(/class="view"/g) || []).length;
+          console.log('Asosiy bo‘limlar soni: ' + bolimlar);
+          if (bolimlar < 5) xatolar.push('Bo‘limlar soni 5 tadan kam');
+          if (xatolar.length) {
+            console.error('XATOLAR:\n- ' + xatolar.join('\n- '));
+            process.exit(1);
+          }
+          console.log('Barcha tekshiruvlar muvaffaqiyatli o‘tdi.');
+          NODE
